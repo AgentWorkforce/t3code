@@ -35,9 +35,7 @@ function indexThreads(threads: readonly RelayThread[]) {
 }
 
 function sameProject(left: RelayThread, right: RelayThread) {
-  return (
-    left.environmentId === right.environmentId && left.projectKey === right.projectKey
-  );
+  return left.environmentId === right.environmentId && left.projectKey === right.projectKey;
 }
 
 function storedParent(
@@ -77,10 +75,7 @@ export function canSetParent(
 }
 
 /** Invalid stored edges become roots, keeping every thread reachable. */
-export function groupThreads(
-  threads: readonly RelayThread[],
-  links: ParentLinks,
-): ThreadGroup[] {
+export function groupThreads(threads: readonly RelayThread[], links: ParentLinks): ThreadGroup[] {
   const byKey = indexThreads(threads);
   const nodes = threads.map((thread): ThreadNode => ({ thread, children: [] }));
   const nodeByThread = new Map(nodes.map((node) => [node.thread, node]));

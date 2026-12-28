@@ -10,7 +10,13 @@ export type SharedEvent = { id: string; role: string; content: string; timestamp
 export type Page<T> = { items: T[]; nextCursor: string | null };
 export type RelayChannel = { name: string };
 export type RelayMessage = { id: string; agentName: string; text: string; createdAt: string };
-export type RelaySenderStatus = "read-only" | "unverified" | "verifying" | "verified" | "workspace-mismatch" | "unavailable";
+export type RelaySenderStatus =
+  | "read-only"
+  | "unverified"
+  | "verifying"
+  | "verified"
+  | "workspace-mismatch"
+  | "unavailable";
 export type VerifiedRelaySender = Readonly<{ id: string; name: string; workspaceId: string }>;
 type SessionIdentity = Pick<SharedSession, "source" | "sessionId">;
 type Fetcher = typeof fetch;
@@ -20,8 +26,10 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const INVALID_RESPONSE = "Agent Relay returned an unsupported response.";
 const READ_ONLY_SEND = "This Relaycast connection is read-only. Add a send token to post.";
-const SENDER_UNVERIFIED = "The Relaycast sender could not be verified. Sending is disabled; check the connection tokens.";
-const SENDER_WORKSPACE_MISMATCH = "The Relaycast read and send tokens do not identify the same workspace. Sending is disabled.";
+const SENDER_UNVERIFIED =
+  "The Relaycast sender could not be verified. Sending is disabled; check the connection tokens.";
+const SENDER_WORKSPACE_MISMATCH =
+  "The Relaycast read and send tokens do not identify the same workspace. Sending is disabled.";
 
 type SenderVerification = {
   controller: AbortController;
@@ -30,9 +38,11 @@ type SenderVerification = {
   settled: boolean;
 };
 
-class SenderWorkspaceMismatch extends Error {
-  constructor() { super(SENDER_WORKSPACE_MISMATCH); }
-}
+class SenderWorkspaceMismatch extends Schema.TaggedError<SenderWorkspaceMismatch>()(
+  "SenderWorkspaceMismatch",
+  { message: Schema.String },
+) {}
+const isSenderWorkspaceMismatch = Schema.is(SenderWorkspaceMismatch);
 
 function record(value: unknown): JsonRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -68,7 +78,12 @@ function array(value: unknown, max: number): unknown[] {
 }
 
 function inputText(value: string, max: number, label: string): string {
-  if (typeof value !== "string" || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) {
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > max ||
+    /[\u0000-\u001f\u007f]/u.test(value)
+  ) {
     throw new Error(`Enter a valid ${label}.`);
   }
   return value.trim();
@@ -85,10 +100,18 @@ export function validateRelayEndpoint(value: string): string {
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (
     !(url.protocol === "https:" || (url.protocol === "http:" && loopback)) ||
-    url.username || url.password || url.search || url.hash ||
-    value.includes("?") || value.includes("#") || value.length > 2_048 || /[\u0000-\u001f\u007f]/u.test(value)
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    value.includes("?") ||
+    value.includes("#") ||
+    value.length > 2_048 ||
+    /[\u0000-\u001f\u007f]/u.test(value)
   ) {
-    throw new Error("Enter an HTTPS endpoint or an HTTP loopback endpoint without credentials, query, or fragment.");
+    throw new Error(
+      "Enter an HTTPS endpoint or an HTTP loopback endpoint without credentials, query, or fragment.",
+    );
   }
   return url.toString().replace(/\/$/u, "");
 }
@@ -111,6 +134,7 @@ async function request(
   const abort = () => controller.abort();
   if (signal?.aborted) controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
+  // oxlint-disable-next-line effecttsgo/global-timers -- This browser fetch adapter owns its abort deadline and clears the timer in finally without an Effect runtime.
   const timeout = setTimeout(abort, REQUEST_TIMEOUT_MS);
   try {
     if (controller.signal.aborted) throw new Error("aborted");
@@ -124,7 +148,9 @@ async function request(
     });
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
-        throw new Error("Agent Relay denied this connection. Check the endpoint and token permissions.");
+        throw new Error(
+          "Agent Relay denied this connection. Check the endpoint and token permissions.",
+        );
       }
       throw new Error("Agent Relay is temporarily unavailable. Try again.");
     }
@@ -164,13 +190,21 @@ async function request(
     return { body, headers: response.headers };
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error(signal?.aborted ? "Agent Relay request cancelled." : "Agent Relay request timed out.");
+      // oxlint-disable-next-line eslint/preserve-caught-error -- Fetch causes can retain token-bearing request data; expose only the fixed cancellation or timeout message.
+      throw new Error(
+        signal?.aborted ? "Agent Relay request cancelled." : "Agent Relay request timed out.",
+      );
     }
-    if (error instanceof Error && [
-      INVALID_RESPONSE,
-      "Agent Relay denied this connection. Check the endpoint and token permissions.",
-      "Agent Relay is temporarily unavailable. Try again.",
-    ].includes(error.message)) throw error;
+    if (
+      error instanceof Error &&
+      [
+        INVALID_RESPONSE,
+        "Agent Relay denied this connection. Check the endpoint and token permissions.",
+        "Agent Relay is temporarily unavailable. Try again.",
+      ].includes(error.message)
+    )
+      throw error;
+    // oxlint-disable-next-line eslint/preserve-caught-error -- Fetch causes can retain token-bearing request data; the public connection error must not preserve that cause.
     throw new Error("Could not reach Agent Relay. Check the connection and proxy configuration.");
   } finally {
     clearTimeout(timeout);
@@ -188,9 +222,10 @@ function toolEvent(value: unknown) {
     project: nullableString(row.project_id, 2_048),
     content: nullableString(row.content, 5_024) ?? "",
     timestamp: timestamp(row.timestamp),
-    role: row.actor_role === undefined || row.actor_role === null
-      ? "unknown"
-      : string(row.actor_role, 128),
+    role:
+      row.actor_role === undefined || row.actor_role === null
+        ? "unknown"
+        : string(row.actor_role, 128),
   };
 }
 
@@ -209,7 +244,12 @@ export class CloudSessionsClient {
     this.fetcher = fetcher;
   }
 
-  private async rpc(method: string, params: JsonRecord, signal?: AbortSignal, notification = false) {
+  private async rpc(
+    method: string,
+    params: JsonRecord,
+    signal?: AbortSignal,
+    notification = false,
+  ) {
     const id = ++this.requestId;
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.token}`,
@@ -218,11 +258,16 @@ export class CloudSessionsClient {
       "MCP-Protocol-Version": this.protocolVersion,
     };
     if (this.sessionId) headers["Mcp-Session-Id"] = this.sessionId;
-    const response = await request(this.fetcher, this.endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id }), method, params }),
-    }, signal);
+    const response = await request(
+      this.fetcher,
+      this.endpoint,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id }), method, params }),
+      },
+      signal,
+    );
     if (notification) return { result: {}, headers: response.headers };
     const envelope = record(response.body);
     if (envelope.jsonrpc !== "2.0" || envelope.id !== id || envelope.error !== undefined) {
@@ -233,11 +278,15 @@ export class CloudSessionsClient {
 
   private async initialize(signal?: AbortSignal) {
     if (this.initialized) return;
-    const response = await this.rpc("initialize", {
-      protocolVersion: this.protocolVersion,
-      capabilities: {},
-      clientInfo: { name: "t3-agent-relay", version: "1.0.0" },
-    }, signal);
+    const response = await this.rpc(
+      "initialize",
+      {
+        protocolVersion: this.protocolVersion,
+        capabilities: {},
+        clientInfo: { name: "t3-agent-relay", version: "1.0.0" },
+      },
+      signal,
+    );
     const version = string(response.result.protocolVersion, 64);
     if (!["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"].includes(version)) {
       throw new Error(INVALID_RESPONSE);
@@ -256,12 +305,18 @@ export class CloudSessionsClient {
     await this.initialize(signal);
     const { result } = await this.rpc("tools/call", { name, arguments: args }, signal);
     if (result.isError === true) {
-      throw new Error("Agent Relay could not read these shared sessions. Check access and try again.");
+      throw new Error(
+        "Agent Relay could not read these shared sessions. Check access and try again.",
+      );
     }
     return record(result.structuredContent);
   }
 
-  async search(query: string, nextCursor?: string, signal?: AbortSignal): Promise<Page<SharedSession>> {
+  async search(
+    query: string,
+    nextCursor?: string,
+    signal?: AbortSignal,
+  ): Promise<Page<SharedSession>> {
     const text = inputText(query, 500, "search query");
     const args: JsonRecord = { query: text, limit: 20, max_content: 1_200 };
     if (nextCursor !== undefined) args.cursor = inputText(nextCursor, 4_096, "page cursor");
@@ -270,27 +325,38 @@ export class CloudSessionsClient {
     for (const value of array(body.matches, 20)) {
       const event = toolEvent(value);
       const key = JSON.stringify([event.source, event.sessionId]);
-      if (!sessions.has(key)) sessions.set(key, {
-        source: event.source,
-        sessionId: event.sessionId,
-        title: event.title || event.sessionId,
-        project: event.project,
-        excerpt: event.content,
-      });
+      if (!sessions.has(key))
+        sessions.set(key, {
+          source: event.source,
+          sessionId: event.sessionId,
+          title: event.title || event.sessionId,
+          project: event.project,
+          excerpt: event.content,
+        });
     }
     return { items: [...sessions.values()], nextCursor: cursor(body.next_cursor) };
   }
 
-  async transcript(identity: SessionIdentity, nextCursor?: string, signal?: AbortSignal): Promise<Page<SharedEvent>> {
+  async transcript(
+    identity: SessionIdentity,
+    nextCursor?: string,
+    signal?: AbortSignal,
+  ): Promise<Page<SharedEvent>> {
     const sessionId = inputText(identity.sessionId, 512, "session ID");
     const source = inputText(identity.source, 128, "session source");
-    const args: JsonRecord = { session_id: sessionId, source, limit: 50, order: "asc", max_content: 4_000 };
+    const args: JsonRecord = {
+      session_id: sessionId,
+      source,
+      limit: 50,
+      order: "asc",
+      max_content: 4_000,
+    };
     if (nextCursor !== undefined) args.cursor = inputText(nextCursor, 4_096, "page cursor");
     const body = await this.tool("get_shared_session", args, signal);
     if (body.session_id !== sessionId || body.source !== source) {
       throw new Error("Agent Relay returned a different session. Its transcript was not opened.");
     }
-    const items = array(body.events, 50).map(value => {
+    const items = array(body.events, 50).map((value) => {
       const event = toolEvent(value);
       if (event.sessionId !== sessionId || event.source !== source) {
         throw new Error("Agent Relay returned a different session. Its transcript was not opened.");
@@ -316,16 +382,26 @@ export class RelaycastClient {
     this.readToken = credential(readToken);
     let parsedSendToken: string | null = null;
     if (sendToken) {
-      try { parsedSendToken = credential(sendToken); } catch { /* Invalid sender credentials do not disable authorized reads. */ }
+      try {
+        parsedSendToken = credential(sendToken);
+      } catch {
+        /* Invalid sender credentials do not disable authorized reads. */
+      }
     }
     this.sendToken = parsedSendToken;
     this.fetcher = fetcher;
     this.status = this.sendToken ? "unverified" : sendToken ? "unavailable" : "read-only";
   }
 
-  get canSend(): boolean { return this.status === "verified" && this.sender !== null; }
-  get senderStatus(): RelaySenderStatus { return this.status; }
-  get verifiedSender(): VerifiedRelaySender | null { return this.sender; }
+  get canSend(): boolean {
+    return this.status === "verified" && this.sender !== null;
+  }
+  get senderStatus(): RelaySenderStatus {
+    return this.status;
+  }
+  get verifiedSender(): VerifiedRelaySender | null {
+    return this.sender;
+  }
   get sendUnavailableReason(): string | null {
     if (this.canSend) return null;
     if (this.status === "read-only") return READ_ONLY_SEND;
@@ -333,15 +409,20 @@ export class RelaycastClient {
   }
 
   private async call(path: string, token: string, signal?: AbortSignal, text?: string) {
-    const response = await request(this.fetcher, `${this.endpoint}/v1/${path}`, {
-      method: text === undefined ? "GET" : "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-        ...(text === undefined ? {} : { "Content-Type": "application/json" }),
+    const response = await request(
+      this.fetcher,
+      `${this.endpoint}/v1/${path}`,
+      {
+        method: text === undefined ? "GET" : "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          ...(text === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(text === undefined ? {} : { body: JSON.stringify({ text }) }),
       },
-      ...(text === undefined ? {} : { body: JSON.stringify({ text }) }),
-    }, signal);
+      signal,
+    );
     const body = record(response.body);
     if (body.ok !== true) throw new Error(INVALID_RESPONSE);
     return body.data;
@@ -360,8 +441,11 @@ export class RelaycastClient {
     const senderWorkspaceId = string(agent.workspace_id, 128);
     const id = string(agent.id, 128);
     const name = string(agent.name, 512);
-    if (workspaceId !== senderWorkspaceId || (this.pinnedWorkspaceId !== null && this.pinnedWorkspaceId !== workspaceId)) {
-      throw new SenderWorkspaceMismatch();
+    if (
+      workspaceId !== senderWorkspaceId ||
+      (this.pinnedWorkspaceId !== null && this.pinnedWorkspaceId !== workspaceId)
+    ) {
+      throw new SenderWorkspaceMismatch({ message: SENDER_WORKSPACE_MISMATCH });
     }
     // Credentials are immutable on this client. Once verified, a later check
     // cannot silently rebind its displayed channel and sender to another workspace.
@@ -382,26 +466,33 @@ export class RelaycastClient {
         controller,
         waiters: 0,
         settled: false,
-        promise: this.readSenderIdentity(controller.signal).then(sender => {
-          current.settled = true;
-          if (this.verification === current) {
-            this.sender = sender;
-            this.status = "verified";
-            this.verification = null;
-          }
-          return sender;
-        }, error => {
-          current.settled = true;
-          const mismatch = error instanceof SenderWorkspaceMismatch;
-          if (this.verification === current) {
-            this.sender = null;
-            this.status = controller.signal.aborted ? "unverified" : mismatch ? "workspace-mismatch" : "unavailable";
-            this.verification = null;
-          }
-          controller.abort();
-          // Neither service response text nor token-bearing fetch exceptions escape.
-          throw new Error(mismatch ? SENDER_WORKSPACE_MISMATCH : SENDER_UNVERIFIED);
-        }),
+        promise: this.readSenderIdentity(controller.signal).then(
+          (sender) => {
+            current.settled = true;
+            if (this.verification === current) {
+              this.sender = sender;
+              this.status = "verified";
+              this.verification = null;
+            }
+            return sender;
+          },
+          (error) => {
+            current.settled = true;
+            const mismatch = isSenderWorkspaceMismatch(error);
+            if (this.verification === current) {
+              this.sender = null;
+              this.status = controller.signal.aborted
+                ? "unverified"
+                : mismatch
+                  ? "workspace-mismatch"
+                  : "unavailable";
+              this.verification = null;
+            }
+            controller.abort();
+            // Neither service response text nor token-bearing fetch exceptions escape.
+            throw new Error(mismatch ? SENDER_WORKSPACE_MISMATCH : SENDER_UNVERIFIED);
+          },
+        ),
       };
       this.verification = current;
       attempt = current;
@@ -423,15 +514,18 @@ export class RelaycastClient {
       };
       signal?.addEventListener("abort", cancel, { once: true });
       if (signal?.aborted) cancel();
-      shared.promise.then(sender => {
-        if (done) return;
-        finish();
-        resolve(sender);
-      }, error => {
-        if (done) return;
-        finish();
-        reject(error);
-      });
+      shared.promise.then(
+        (sender) => {
+          if (done) return;
+          finish();
+          resolve(sender);
+        },
+        (error) => {
+          if (done) return;
+          finish();
+          reject(error);
+        },
+      );
     });
   }
 
@@ -441,29 +535,36 @@ export class RelaycastClient {
       this.sendToken ? this.verifySender(signal).catch(() => null) : Promise.resolve(null),
     ]);
     if (signal?.aborted) throw new Error("Agent Relay request cancelled.");
-    return array(channels, 1_000).map(value => ({
+    return array(channels, 1_000).map((value) => ({
       name: string(record(value).name, 512),
     }));
   }
 
   async messages(channel: string, signal?: AbortSignal): Promise<RelayMessage[]> {
     const name = encodeURIComponent(inputText(channel, 512, "channel name"));
-    return array(await this.call(`channels/${name}/messages?limit=50`, this.readToken, signal), 100).map(value => {
-      const row = record(value);
-      return {
-        id: string(row.id, 128),
-        agentName: string(row.agent_name, 512),
-        text: string(row.text, 65_536, true),
-        createdAt: timestamp(row.created_at),
-      };
-    }).sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+    return array(await this.call(`channels/${name}/messages?limit=50`, this.readToken, signal), 100)
+      .map((value) => {
+        const row = record(value);
+        return {
+          id: string(row.id, 128),
+          agentName: string(row.agent_name, 512),
+          text: string(row.text, 65_536, true),
+          createdAt: timestamp(row.created_at),
+        };
+      })
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
   }
 
   async send(channel: string, text: string, signal?: AbortSignal): Promise<void> {
     const token = this.sendToken;
     if (!token) throw new Error(this.sendUnavailableReason ?? SENDER_UNVERIFIED);
     const name = encodeURIComponent(inputText(channel, 512, "channel name"));
-    if (typeof text !== "string" || !text.trim() || text.length > 16_000 || text.includes("\u0000")) {
+    if (
+      typeof text !== "string" ||
+      !text.trim() ||
+      text.length > 16_000 ||
+      text.includes("\u0000")
+    ) {
       throw new Error("Enter a message of 1–16,000 characters.");
     }
     // A direct caller cannot bypass the UI's disabled composer. Recheck even
@@ -473,3 +574,4 @@ export class RelaycastClient {
     await this.call(`channels/${name}/messages`, token, signal, text);
   }
 }
+import * as Schema from "effect/Schema";

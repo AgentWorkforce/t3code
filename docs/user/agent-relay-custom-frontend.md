@@ -6,15 +6,22 @@ This optional frontend keeps Agent Relay panels inside T3 Code Desktop. It uses 
 
 This branch targets upstream **v0.1.18**. Check **About T3 Code** before loading it: the frontend, desktop bridge and connected servers must use compatible versions. A newer frontend can call APIs an older desktop app does not supply. If your installed release differs, update the fork to that exact release first.
 
-From the checkout root, install with `vp i`, then run `vp build` in `apps/web`. In the desktop app choose **View → Use Custom Frontend…** and select the absolute `apps/web/dist` folder containing `index.html`. On this build machine that folder is:
+From the checkout root, install with `vp i`, then build with the target frontend version:
+
+```sh
+cd apps/web
+APP_VERSION=0.1.18 vp build
+```
+
+Set `APP_VERSION` to the installed version this checkout targets. Custom commits are no longer the exact release tag, and upstream release-tag manifests can still carry the preceding version. In the desktop app choose **View → Use Custom Frontend…** and select the absolute `apps/web/dist` folder containing `index.html`. For a checkout at `/path/to/t3code`, select:
 
 ```text
-/Volumes/Paris Drive/AgentWorkforce/.worktrees/t3code/t3-custom-frontend-20261228/apps/web/dist
+/path/to/t3code/apps/web/dist
 ```
 
 Choose **Trust and Use** after reviewing the checkout. You can copy the complete `dist` folder to a permanent location and select that folder instead. Keep every generated asset alongside `index.html`.
 
-For live edits, run `vp run dev:web` at the root and paste the exact Local URL Vite prints into **Use Custom Frontend…**. Keep that server running. The installed desktop app supplies the backend; do not start another backend for this workflow, and leave `VITE_HTTP_URL` and `VITE_WS_URL` unset. Keep T3’s desktop hash routing and custom-frontend Vite plugin intact.
+For live edits, run `APP_VERSION=0.1.18 vp run dev:web` at the root and paste the exact Local URL Vite prints into **Use Custom Frontend…**. Keep that server running. The installed desktop app supplies the backend; do not start another backend for this workflow, and leave `VITE_HTTP_URL` and `VITE_WS_URL` unset. Keep T3’s desktop hash routing and custom-frontend Vite plugin intact.
 
 To return to the shipped UI, choose **View → Restore Bundled Frontend**. That menu also works if a custom frontend fails to load.
 
@@ -22,7 +29,17 @@ To return to the shipped UI, choose **View → Restore Bundled Frontend**. That 
 
 Open **Agent Relay → Connection**. Each service is optional. Use HTTPS endpoints, or HTTP on `localhost`, `127.0.0.1` or `::1` for a trusted local gateway. Credentials, query strings and fragments are rejected in endpoint URLs. Tokens are sent only as authorization headers and are never saved in browser storage or included in diagnostics. Reloading the window, turning off Relay or disconnecting requires entering them again. Only connect to services you trust to receive the entered credentials.
 
-**Shared sessions:** enter the full MCP gateway URL and your Cloud access token for shared-session reads. Cloud’s production MCP endpoint rejects cross-origin browser requests. This frontend does **not** supply a gateway or bypass that restriction: you must operate a trusted gateway that forwards the official `/cloud/api/v1/mcp/shared-sessions` endpoint, preserves JSON-RPC responses and `Mcp-Session-Id`, permits this frontend’s origin and authorization/protocol/session headers, and exposes the `Mcp-Session-Id` response header. Do not use an unauthenticated public proxy. A failed connection shows an error in the panel; it is not treated as an empty session list.
+To explore without an account or live service, choose **Use sample Relay data**. A **Demo Relay data** banner identifies the fictional sessions and read-only chat. T3 project threads still come from your connected T3 environments. **Exit demo** clears sample data; configuring a live connection also exits demo mode.
+
+**Shared sessions:** enter the full MCP gateway URL and your Cloud bearer token authorized for shared-session reads. Cloud’s production MCP endpoint rejects cross-origin browser requests. Run the included local gateway from the checkout root in a separate terminal, using the Node environment installed for this release:
+
+```sh
+vp env exec -- node apps/web/scripts/agent-relay-gateway.ts --upstream https://agentrelay.com/cloud/api/v1/mcp/shared-sessions --origin t3code://app --port 8787
+```
+
+Enter `http://127.0.0.1:8787/mcp` as the **Cloud MCP gateway URL**, then enter the token in the panel. Keep the terminal running; stop the gateway with Ctrl-C. The gateway binds to loopback, forwards bearer-authorized shared-session reads to the configured upstream, and keeps tokens out of command arguments, storage and logs. It supports only the MCP initialization and session search/read operations this frontend uses. Cloud and relay-control origin policies are unchanged.
+
+For a regular browser opening the Vite URL, add another `--origin` with the exact origin Vite prints, such as `--origin http://127.0.0.1:5733`. Wildcard and opaque `null` origins are not accepted. A separately operated trusted gateway can also be used: it must preserve JSON-RPC and `Mcp-Session-Id`, allow this frontend’s origin and authorization/protocol/session headers, and expose the `Mcp-Session-Id` response header. A failed connection shows an error in the panel and is not treated as an empty session list. Relaycast tokens are separate credentials and do not authorize Cloud session reads.
 
 **Team chat:** enter your Relaycast base URL and a scoped observer token with `channels:read` and `messages:read`. To send messages, optionally enter a separate agent token; the panel verifies that both credentials belong to the same workspace and shows the verified sender. Verification failure blocks sends while reads stay available. The agent must already be a member of the selected channel. Sending is available only through the explicit send action. Chat reads the latest 50 messages and polls every five seconds while its panel is open. Hiding the panel, switching panels, disconnecting or turning off Relay stops polling. This frontend does not open a token-bearing WebSocket URL.
 
@@ -38,4 +55,6 @@ Open **Agent Relay → Connection**. Each service is optional. Use HTTPS endpoin
 
 When the desktop app updates, copy its exact version from **About T3 Code**. Add `https://github.com/pingdotgg/t3code.git` as the `upstream` remote if missing and fetch its tags. Rebase the Relay UI commits onto the matching `v<version>` tag, preserving any fork changes in separately reviewed commits. If that exact tag is absent, stop and resolve the version mismatch before loading the frontend. Never push to `upstream`.
 
-Run `vp i`, `vp run check`, the web tests and typecheck, and the Relay browser tests, then rebuild `apps/web/dist`. Resolve conflicts using the new upstream bridge, routing and asset behavior. Reload the desktop window only after those checks pass. See the official [custom frontend guide](https://t3.codes/docs/custom-frontends) for desktop recovery and version matching.
+Run `vp i`, `vp run check`, the web tests and typecheck, and the Relay browser tests, then rebuild `apps/web/dist` with `APP_VERSION` set to the matching installed version. Resolve conflicts using the new upstream bridge, routing and asset behavior. Reload the desktop window only after those checks pass. See the official [custom frontend guide](https://t3.codes/docs/custom-frontends) for desktop recovery and version matching.
+
+For browser tests on macOS hosts where Chromium headless shell cannot render animation frames, use `T3CODE_TEST_BROWSER_CHANNEL=chrome vp test run` from `apps/web` with Google Chrome installed. This keeps normal Playwright interaction checks enabled. The default test browser remains the Playwright-managed Chromium.

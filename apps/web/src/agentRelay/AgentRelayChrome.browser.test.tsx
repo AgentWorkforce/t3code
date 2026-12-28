@@ -14,8 +14,11 @@ import {
 import { openApp } from "../../test/openApp";
 import { RELAY_ENABLED_KEY } from "./preferences";
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The app fixture supplies authentication locally so this navigation test never contacts a real server.
 vi.mock("~/environments/primary/auth", { spy: true });
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Keep the real route and shell while omitting the unrelated provider transcript surface.
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Install the existing fake environment driver at the app runtime boundary, as used by other full-app browser fixtures.
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
   const [actual, { fakeDriver }, Layer] = await Promise.all([
     importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
@@ -37,7 +40,8 @@ it("keeps optional Relay chrome across native navigation and returns to the stoc
   const first = threadWithHistory("relay-first", 1);
   const second = threadWithHistory("relay-second", 1);
   using _environment = installFakeEnvironment([first, second]);
-  using _auth = vi.spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+  using _auth = vi
+    .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
     .mockResolvedValue({ status: "authenticated" });
   await page.viewport(1440, 960);
   await using app = await openApp(`/${ENVIRONMENT_ID}/${second.id}`);
@@ -47,7 +51,9 @@ it("keeps optional Relay chrome across native navigation and returns to the stoc
   await expect.element(panel).toBeVisible();
   await userEvent.click(panel.getByRole("button", { name: "Threads", exact: true }));
   await userEvent.click(panel.getByRole("button", { name: first.title, exact: true }));
-  await vi.waitFor(() => expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${first.id}`));
+  await vi.waitFor(() =>
+    expect(app.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${first.id}`),
+  );
   await expect.element(panel.getByRole("heading", { name: "Project threads" })).toBeVisible();
   await userEvent.click(panel.getByRole("button", { name: "Hide Agent Relay" }));
   await expect.element(panel).not.toBeInTheDocument();

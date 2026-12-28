@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { canSetParent, groupThreads, type RelayThread, type ThreadNode } from "./threads";
+import { canSetParent, groupThreads, type RelayThread, type ThreadNode } from "./threads.ts";
 
 function thread(id: string, overrides: Partial<RelayThread> = {}): RelayThread {
   const environmentId = overrides.environmentId ?? "local";
@@ -29,10 +29,7 @@ describe("groupThreads", () => {
       JSON.stringify(["local", "project"]),
       JSON.stringify(["remote", "project"]),
     ]);
-    expect(groups.flatMap((group) => descendants(group.roots))).toEqual([
-      local.key,
-      remote.key,
-    ]);
+    expect(groups.flatMap((group) => descendants(group.roots))).toEqual([local.key, remote.key]);
   });
 
   it("does not infer parent links from matching names or projects", () => {
@@ -98,11 +95,7 @@ describe("groupThreads", () => {
       [child.key]: second.key,
     });
 
-    expect(group?.roots.map((node) => node.thread.key)).toEqual([
-      first.key,
-      second.key,
-      third.key,
-    ]);
+    expect(group?.roots.map((node) => node.thread.key)).toEqual([first.key, second.key, third.key]);
     expect(group?.roots[1]?.children.map((node) => node.thread.key)).toEqual([child.key]);
     expect(descendants(group?.roots ?? []).sort()).toEqual(
       [first, second, third, child].map((item) => item.key).sort(),
@@ -150,9 +143,7 @@ describe("canSetParent", () => {
     const parent = thread("parent");
 
     expect(canSetParent([child, parent], {}, child.key, parent.key)).toBe(true);
-    expect(canSetParent([child, parent], { [child.key]: parent.key }, child.key, null)).toBe(
-      true,
-    );
+    expect(canSetParent([child, parent], { [child.key]: parent.key }, child.key, null)).toBe(true);
   });
 
   it("rejects missing identities, self links and parents in another environment or project", () => {

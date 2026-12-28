@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-relay/client": "./src/agent-relay/client.ts",
+    "./agent-relay/threads": "./src/agent-relay/threads.ts",
     "./thread-message-jump": "./src/threadMessageJump.ts",
     "./html-render-citation": "./src/htmlRenderCitation.ts",
     "./access-matrix": "./src/accessMatrix.ts",

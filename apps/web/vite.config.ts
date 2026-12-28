@@ -138,6 +138,7 @@ const browserTestProject = {
       "@effect/vitest",
       "@pierre/diffs/ssr",
       "effect/testing",
+      "effect/net/NetAddress",
       "saxes",
       "@noble/ciphers/aes.js",
       "@noble/hashes/hmac.js",
@@ -173,7 +174,11 @@ const browserTestProject = {
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      // Some macOS hosts cannot animate headless-shell pages; use installed Chrome when requested.
+      provider: playwright({
+        launchOptions:
+          process.env.T3CODE_TEST_BROWSER_CHANNEL === "chrome" ? { channel: "chrome" } : {},
+      }),
       instances: [{ browser: "chromium" }],
       screenshotFailures: false,
       commands: {
@@ -564,7 +569,7 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: buildSourcemap,
       ...(builtDev ? { watch: { exclude: rolldownWatchExclude } } : {}),
       rolldownOptions: {
-        input: ["index.html", "epub-preview.html"],
+        input: ["index.html", "epub-preview.html", "agent-relay-transport.html"],
         output: {
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>

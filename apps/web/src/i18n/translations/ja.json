@@ -4518,6 +4518,7 @@
   "1f2bd3ad483294ce": "Edit parent",
   "273cac89350740d0": "Project threads",
   "d7318ba5ec6e0794": "Projects stay scoped to their T3 environment. T3 parent relationships appear automatically. Your overrides are local to this frontend; they do not change T3 or establish Relay session lineage.",
+  "06153642609839c6": "Only currently loaded, visible T3 threads appear here. Idle subagents and older settled work may be missing.",
   "51615c82e959f665": "Parent links could not be saved on this device.",
   "d1e067834c1c7352": ["Parent of ", { "i": 1, "v": "v" }],
   "24158034ab675c85": "Use T3 relationship",

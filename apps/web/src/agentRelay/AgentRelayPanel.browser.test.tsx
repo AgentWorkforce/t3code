@@ -212,6 +212,13 @@ describe("Agent Relay panel", () => {
       { router: false },
     );
     await userEvent.click(screen.getByRole("button", { name: "Threads", exact: true }));
+    const coverage = screen.getByText("Only currently loaded, visible T3 threads appear here.", {
+      exact: false,
+    });
+    await expect.element(coverage).toBeVisible();
+    await expect
+      .element(coverage)
+      .toMatchTextContent(/Idle subagents and older settled work may be missing\./);
     const rootRow = screen
       .getByRole("button", { name: "Local root", exact: true })
       .element()
@@ -373,6 +380,13 @@ describe("Agent Relay panel", () => {
       { router: false },
     );
     await userEvent.click(screen.getByRole("button", { name: "Lineage", exact: true }));
+    const coverage = screen.getByText("Only currently loaded, visible T3 threads appear here.", {
+      exact: false,
+    });
+    await expect.element(coverage).toBeVisible();
+    await expect
+      .element(coverage)
+      .toMatchTextContent(/Idle subagents and older settled work may be missing\./);
     const nativeRoot = screen
       .getByRole("button", { name: "T3 plan", exact: true })
       .element()

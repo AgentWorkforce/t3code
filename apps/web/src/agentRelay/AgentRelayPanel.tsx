@@ -503,6 +503,12 @@ function ThreadGroups({
           establish Relay session lineage.
         </T>
       </p>
+      <p className="leading-relaxed text-muted-foreground wrap-anywhere">
+        <T>
+          Only currently loaded, visible T3 threads appear here. Idle subagents and older settled
+          work may be missing.
+        </T>
+      </p>
       {storageError && (
         <p className="leading-relaxed" role="alert">
           <T>Parent links could not be saved on this device.</T>
@@ -922,6 +928,12 @@ function Lineage({
       <h4 className="font-semibold">
         <T>T3 evidence</T>
       </h4>
+      <p className="leading-relaxed text-muted-foreground wrap-anywhere">
+        <T>
+          Only currently loaded, visible T3 threads appear here. Idle subagents and older settled
+          work may be missing.
+        </T>
+      </p>
       <p className="leading-relaxed wrap-anywhere">
         <T>
           Only recorded T3 parent relationships and linked PR/issue records appear below. A linked

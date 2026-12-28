@@ -360,7 +360,7 @@ export function createRelayGateway(options: GatewayOptions) {
   ).pipe(Layer.provide(FetchHttpClient.layer));
 }
 
-export const serveRelayGateway = Effect.fn("relayGateway.serve")(function* (
+const serveRelayGateway = Effect.fn("relayGateway.serve")(function* (
   options: GatewayOptions & { port: number },
 ) {
   if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535)
